@@ -1,59 +1,14 @@
 import re
 from datetime import datetime
-from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query
 from snowballstemmer import stemmer
 
-from routers.stats import QUADRANTS, summarize_tasks
+from database import tasks_db
+from routers.stats import QUADRANTS
 from schemas import TaskCreate
 
 router = APIRouter(prefix="/tasks", tags=["tasks"])
-
-# Временное хранилище (позже будет заменено на PostgreSQL)
-tasks_db: list[dict[str, Any]] = [
-    {
-        "id": 1,
-        "title": "Сдать проект по FastAPI",
-        "description": "Завершить разработку API и написать документацию",
-        "is_important": True,
-        "is_urgent": True,
-        "quadrant": "Q1",
-        "completed": False,
-        "created_at": datetime.now()
-    },
-    {
-        "id": 2,
-        "title": "Изучить SQLAlchemy",
-        "description": "Прочитать документацию и попробовать примеры",
-        "is_important": True,
-        "is_urgent": False,
-        "quadrant": "Q2",
-        "completed": False,
-        "created_at": datetime.now()
-    },
-    {
-        "id": 3,
-        "title": "Сходить на лекцию",
-        "description": None,
-        "is_important": False,
-        "is_urgent": True,
-        "quadrant": "Q3",
-        "completed": False,
-        "created_at": datetime.now()
-    },
-    {
-        "id": 4,
-        "title": "Посмотреть сериал",
-        "description": "Новый сезон любимого сериала",
-        "is_important": False,
-        "is_urgent": False,
-        "quadrant": "Q4",
-        "completed": True,
-        "created_at": datetime.now()
-    },
-]
-
 
 @router.get("")
 async def get_all_tasks() -> dict:
@@ -67,11 +22,6 @@ async def get_tasks_by_quadrant(quadrant: str) -> dict:
 
     tasks = [task for task in tasks_db if task["quadrant"] == quadrant]
     return {"quadrant": quadrant, "count": len(tasks), "tasks": tasks}
-
-
-@router.get("/stats")
-async def get_tasks_stats() -> dict:
-    return summarize_tasks(tasks_db)
 
 
 @router.get("/status/{status}")
