@@ -1,9 +1,12 @@
+import re
 from datetime import datetime
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query
+from snowballstemmer import stemmer
 
 from routers.stats import QUADRANTS, summarize_tasks
+from schemas import TaskCreate
 
 router = APIRouter(prefix="/tasks", tags=["tasks"])
 
@@ -88,16 +91,44 @@ async def search_tasks(q: str = Query(min_length=2)) -> dict:
         raise HTTPException(422, "Ключевое слово должно содержать минимум 2 символа")
 
     needle = query.casefold()
-    tasks = [
-        task
-        for task in tasks_db
-        if needle in task["title"].casefold()
-        or needle in (task["description"] or "").casefold()
-    ]
+    russian_stemmer = stemmer("russian")
+    russian_word = re.compile(r"[а-яё]+")
+    query_stem = (
+        russian_stemmer.stemWord(needle) if russian_word.fullmatch(needle) else None
+    )
+
+    tasks = []
+    for task in tasks_db:
+        text = f'{task["title"]}\n{task["description"] or ""}'.casefold()
+        if needle in text:
+            tasks.append(task)
+        elif query_stem is not None:
+            words = russian_word.findall(text)
+            if query_stem in russian_stemmer.stemWords(words):
+                tasks.append(task)
     if not tasks:
         raise HTTPException(404, "Задачи по запросу не найдены")
 
     return {"query": query, "count": len(tasks), "tasks": tasks}
+
+
+@router.post("", status_code=201)
+async def create_task(task: TaskCreate) -> dict:
+    quadrants = {
+        (True, True): "Q1",
+        (True, False): "Q2",
+        (False, True): "Q3",
+        (False, False): "Q4",
+    }
+    created = {
+        "id": max((item["id"] for item in tasks_db), default=0) + 1,
+        **task.model_dump(),
+        "quadrant": quadrants[task.is_important, task.is_urgent],
+        "completed": False,
+        "created_at": datetime.now(),
+    }
+    tasks_db.append(created)
+    return {"message": "Запись успешно создана!", "task": created}
 
 
 @router.get("/{task_id}")

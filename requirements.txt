@@ -2,3 +2,4 @@
 fastapi==0.119.0
 pydantic==2.12.0
 uvicorn==0.37.0
+snowballstemmer==3.0.1
