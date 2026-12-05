@@ -59,6 +59,7 @@ class TaskResponse(TaskBase):
     model_config = ConfigDict(from_attributes=True, extra="ignore")
 
     id: int
+    user_id: int | None
     quadrant: Quadrant
     is_urgent: bool
     days_until_deadline: int | None

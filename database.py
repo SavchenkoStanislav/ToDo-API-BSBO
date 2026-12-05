@@ -75,6 +75,22 @@ async def init_db() -> None:
         await connection.execute(text("SELECT pg_advisory_xact_lock(131400)"))
         await connection.run_sync(Base.metadata.create_all)
         await connection.execute(text(
+            "ALTER TABLE users ADD COLUMN IF NOT EXISTS token_version INTEGER NOT NULL DEFAULT 0"
+        ))
+        await connection.execute(text(
+            "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS user_id INTEGER"
+        ))
+        foreign_keys = await connection.run_sync(lambda conn: inspect(conn).get_foreign_keys("tasks"))
+        if not any(
+            key["constrained_columns"] == ["user_id"] and key["referred_table"] == "users"
+            for key in foreign_keys
+        ):
+            await connection.execute(text(
+                "ALTER TABLE tasks ADD CONSTRAINT fk_tasks_user_id "
+                "FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE"
+            ))
+        await connection.execute(text("CREATE INDEX IF NOT EXISTS ix_tasks_user_id ON tasks (user_id)"))
+        await connection.execute(text(
             "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS deadline_at DATE"
         ))
         columns = await connection.run_sync(lambda conn: inspect(conn).get_columns("tasks"))

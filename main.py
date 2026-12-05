@@ -6,14 +6,16 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from auth_utils import signing_key
 from database import close_db, get_async_session, init_db
-from routers import stats, tasks
+from routers import admin, auth, stats, tasks
 from scheduler import start_scheduler
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     try:
+        signing_key()
         await init_db()
         scheduler = start_scheduler()
         try:
@@ -27,12 +29,14 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="ToDo лист API",
     description="API для управления задачами по матрице Эйзенхауэра",
-    version="2.0.0",
+    version="3.0.0",
     contact={"name": "Савченко Станислав"},
     lifespan=lifespan,
 )
 app.include_router(tasks.router, prefix="/api/v2")
 app.include_router(stats.router, prefix="/api/v2")
+app.include_router(auth.router, prefix="/api/v2")
+app.include_router(admin.router, prefix="/api/v2")
 
 
 @app.get("/")
