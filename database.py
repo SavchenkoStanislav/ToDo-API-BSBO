@@ -5,7 +5,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from dotenv import load_dotenv
-from sqlalchemy import text
+from sqlalchemy import inspect, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
@@ -42,7 +42,7 @@ def get_engine() -> AsyncEngine:
         connect_args.update({
             "statement_cache_size": 0,
             "prepared_statement_cache_size": 0,
-            "prepared_statement_name_func": lambda: f"__p12_{uuid4().hex}__",
+            "prepared_statement_name_func": lambda: f"__todo_{uuid4().hex}__",
         })
     return create_async_engine(
         url,
@@ -77,3 +77,9 @@ async def init_db() -> None:
         await connection.execute(text(
             "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS deadline_at DATE"
         ))
+        columns = await connection.run_sync(lambda conn: inspect(conn).get_columns("tasks"))
+        legacy_urgency = next((column for column in columns if column["name"] == "is_urgent"), None)
+        if legacy_urgency and not legacy_urgency["nullable"] and legacy_urgency["default"] is None:
+            await connection.execute(text(
+                "ALTER TABLE tasks ALTER COLUMN is_urgent SET DEFAULT false"
+            ))

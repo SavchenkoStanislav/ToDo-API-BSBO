@@ -1,4 +1,3 @@
-from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
@@ -29,7 +28,7 @@ def set_completion(task: Task, completed: bool) -> None:
     if not completed:
         task.completed_at = None
     elif task.completed_at is None:
-        task.completed_at = datetime.now(UTC).replace(tzinfo=None)
+        task.completed_at = func.now()
 
 
 @router.get("", response_model=list[TaskResponse])

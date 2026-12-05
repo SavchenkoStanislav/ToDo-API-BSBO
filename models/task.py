@@ -30,9 +30,8 @@ class Task(Base):
     stored_quadrant: Mapped[str] = mapped_column("quadrant", String(2))
     deadline_at: Mapped[date | None] = mapped_column(Date)
     completed: Mapped[bool] = mapped_column(Boolean, server_default=false())
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=False), server_default=func.now())
-    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=False))
-
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     @property
     def days_until_deadline(self) -> int | None:

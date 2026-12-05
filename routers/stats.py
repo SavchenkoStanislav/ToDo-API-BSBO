@@ -26,7 +26,6 @@ async def get_tasks_stats(db: Session) -> dict:
     return {"total_tasks": sum(by_status.values()), "by_quadrant": by_quadrant, "by_status": by_status}
 
 
-
 @router.get("/deadlines", response_model=list[PendingDeadline])
 async def get_pending_deadlines(db: Session):
     query = (

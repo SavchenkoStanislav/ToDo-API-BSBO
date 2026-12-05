@@ -67,7 +67,6 @@ class TaskResponse(TaskBase):
     completed_at: datetime | None = None
 
 
-
 class PendingDeadline(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
