@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from database import get_async_session
 from models import Task
+from schemas import PendingDeadline
 
 router = APIRouter(prefix="/stats", tags=["statistics"])
 Session = Annotated[AsyncSession, Depends(get_async_session)]
@@ -13,8 +14,9 @@ Session = Annotated[AsyncSession, Depends(get_async_session)]
 
 @router.get("/")
 async def get_tasks_stats(db: Session) -> dict:
+    quadrant = Task.quadrant.label("active_quadrant")
     rows = await db.execute(
-        select(Task.quadrant, Task.completed, func.count()).group_by(Task.quadrant, Task.completed)
+        select(quadrant, Task.completed, func.count()).group_by(quadrant, Task.completed)
     )
     by_quadrant = dict.fromkeys(("Q1", "Q2", "Q3", "Q4"), 0)
     by_status = dict.fromkeys(("completed", "pending"), 0)
@@ -22,3 +24,14 @@ async def get_tasks_stats(db: Session) -> dict:
         by_quadrant[quadrant] += count
         by_status["completed" if completed else "pending"] += count
     return {"total_tasks": sum(by_status.values()), "by_quadrant": by_quadrant, "by_status": by_status}
+
+
+
+@router.get("/deadlines", response_model=list[PendingDeadline])
+async def get_pending_deadlines(db: Session):
+    query = (
+        select(Task)
+        .where(Task.completed.is_(False), Task.deadline_at.is_not(None))
+        .order_by(Task.deadline_at, Task.id)
+    )
+    return (await db.scalars(query)).all()

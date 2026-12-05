@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Literal
 
 from pydantic import (
@@ -31,7 +31,7 @@ class TaskBase(BaseModel):
     title: Title
     description: Description | None = None
     is_important: BooleanValue
-    is_urgent: BooleanValue
+    deadline_at: date | None = None
 
 
 class TaskCreate(TaskBase):
@@ -44,10 +44,10 @@ class TaskUpdate(BaseModel):
     title: Title | None = None
     description: Description | None = None
     is_important: BooleanValue | None = None
-    is_urgent: BooleanValue | None = None
+    deadline_at: date | None = None
     completed: BooleanValue | None = None
 
-    @field_validator("title", "is_important", "is_urgent", "completed")
+    @field_validator("title", "is_important", "completed")
     @classmethod
     def reject_explicit_null(cls, value: str | bool | None) -> str | bool:
         if value is None:
@@ -60,6 +60,19 @@ class TaskResponse(TaskBase):
 
     id: int
     quadrant: Quadrant
+    is_urgent: bool
+    days_until_deadline: int | None
     completed: bool
     created_at: datetime
     completed_at: datetime | None = None
+
+
+
+class PendingDeadline(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    title: str
+    description: str | None
+    created_at: datetime
+    deadline_at: date
+    days_until_deadline: int

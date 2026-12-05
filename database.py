@@ -5,6 +5,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from dotenv import load_dotenv
+from sqlalchemy import text
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
@@ -71,4 +72,8 @@ async def close_db() -> None:
 
 async def init_db() -> None:
     async with get_engine().begin() as connection:
+        await connection.execute(text("SELECT pg_advisory_xact_lock(131400)"))
         await connection.run_sync(Base.metadata.create_all)
+        await connection.execute(text(
+            "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS deadline_at DATE"
+        ))

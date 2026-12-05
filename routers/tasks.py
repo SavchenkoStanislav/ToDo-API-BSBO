@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
@@ -7,16 +7,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from database import get_async_session
 from models import Task
+from models.task import quadrant_for, utc_today
 from schemas import TaskCreate, TaskResponse, TaskUpdate
 
 router = APIRouter(prefix="/tasks", tags=["tasks"])
 Session = Annotated[AsyncSession, Depends(get_async_session)]
-
-
-def quadrant_for(is_important: bool, is_urgent: bool) -> str:
-    if is_important:
-        return "Q1" if is_urgent else "Q2"
-    return "Q3" if is_urgent else "Q4"
 
 
 async def find_task(db: AsyncSession, task_id: int, *, for_update: bool = False) -> Task:
@@ -34,7 +29,7 @@ def set_completion(task: Task, completed: bool) -> None:
     if not completed:
         task.completed_at = None
     elif task.completed_at is None:
-        task.completed_at = datetime.now()
+        task.completed_at = datetime.now(UTC).replace(tzinfo=None)
 
 
 @router.get("", response_model=list[TaskResponse])
@@ -77,7 +72,10 @@ async def get_tasks_by_status(status: str, db: Session):
 async def create_task(data: TaskCreate, db: Session):
     task = Task(
         **data.model_dump(),
-        quadrant=quadrant_for(data.is_important, data.is_urgent),
+        stored_quadrant=quadrant_for(
+            data.is_important,
+            data.deadline_at is not None and (data.deadline_at - utc_today()).days <= 3,
+        ),
         completed=False,
     )
     db.add(task)
@@ -99,8 +97,9 @@ async def update_task(task_id: int, data: TaskUpdate, db: Session):
         set_completion(task, fields.pop("completed"))
     for key, value in fields.items():
         setattr(task, key, value)
-    if "is_important" in fields or "is_urgent" in fields:
-        task.quadrant = quadrant_for(task.is_important, task.is_urgent)
+    if "is_important" in fields or "deadline_at" in fields:
+        cleared = "deadline_at" in fields and task.deadline_at is None
+        task.stored_quadrant = quadrant_for(task.is_important, not cleared and task.is_urgent)
     await db.commit()
     await db.refresh(task)
     return task
