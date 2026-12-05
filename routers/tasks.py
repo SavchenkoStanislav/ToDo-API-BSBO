@@ -69,18 +69,23 @@ async def get_tasks_by_status(status: str, db: Session):
 
 @router.post("/", response_model=TaskResponse, status_code=201)
 async def create_task(data: TaskCreate, db: Session):
+    urgent = data.deadline_at is not None and (data.deadline_at - utc_today()).days <= 3
     task = Task(
         **data.model_dump(),
-        stored_quadrant=quadrant_for(
-            data.is_important,
-            data.deadline_at is not None and (data.deadline_at - utc_today()).days <= 3,
-        ),
+        stored_urgency=urgent,
+        stored_quadrant=quadrant_for(data.is_important, urgent),
         completed=False,
     )
     db.add(task)
     await db.commit()
     await db.refresh(task)
     return task
+
+
+@router.get("/today", response_model=list[TaskResponse])
+async def get_tasks_due_today(db: Session):
+    query = select(Task).where(Task.deadline_at == utc_today()).order_by(Task.id)
+    return (await db.scalars(query)).all()
 
 
 @router.get("/{task_id}", response_model=TaskResponse)
@@ -98,7 +103,8 @@ async def update_task(task_id: int, data: TaskUpdate, db: Session):
         setattr(task, key, value)
     if "is_important" in fields or "deadline_at" in fields:
         cleared = "deadline_at" in fields and task.deadline_at is None
-        task.stored_quadrant = quadrant_for(task.is_important, not cleared and task.is_urgent)
+        task.stored_urgency = not cleared and task.is_urgent
+        task.stored_quadrant = quadrant_for(task.is_important, task.stored_urgency)
     await db.commit()
     await db.refresh(task)
     return task

@@ -1,12 +1,13 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends
-from sqlalchemy import func, select
+from sqlalchemy import Date, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from database import get_async_session
 from models import Task
-from schemas import PendingDeadline
+from models.task import utc_today
+from schemas import PendingDeadline, TimingStatsResponse
 
 router = APIRouter(prefix="/stats", tags=["statistics"])
 Session = Annotated[AsyncSession, Depends(get_async_session)]
@@ -34,3 +35,20 @@ async def get_pending_deadlines(db: Session):
         .order_by(Task.deadline_at, Task.id)
     )
     return (await db.scalars(query)).all()
+
+
+@router.get("/timing", response_model=TimingStatsResponse)
+async def get_deadline_stats(db: Session) -> TimingStatsResponse:
+    today = utc_today()
+    completed = Task.completed.is_(True)
+    pending = Task.completed.is_(False)
+    completion_date = cast(func.timezone("UTC", Task.completed_at), Date)
+
+    statement = select(
+        func.count().filter(completed, completion_date <= Task.deadline_at).label("completed_on_time"),
+        func.count().filter(completed, completion_date > Task.deadline_at).label("completed_late"),
+        func.count().filter(pending, Task.deadline_at >= today).label("on_plan_pending"),
+        func.count().filter(pending, Task.deadline_at < today).label("overtime_pending"),
+    ).select_from(Task)
+    counters = (await db.execute(statement)).mappings().one()
+    return TimingStatsResponse.model_validate(counters)

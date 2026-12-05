@@ -79,7 +79,14 @@ async def init_db() -> None:
         ))
         columns = await connection.run_sync(lambda conn: inspect(conn).get_columns("tasks"))
         legacy_urgency = next((column for column in columns if column["name"] == "is_urgent"), None)
-        if legacy_urgency and not legacy_urgency["nullable"] and legacy_urgency["default"] is None:
+        if legacy_urgency is None:
+            await connection.execute(text(
+                "ALTER TABLE tasks ADD COLUMN is_urgent BOOLEAN NOT NULL DEFAULT false"
+            ))
+            await connection.execute(text(
+                "UPDATE tasks SET is_urgent = true WHERE quadrant IN ('Q1', 'Q3')"
+            ))
+        elif not legacy_urgency["nullable"] and legacy_urgency["default"] is None:
             await connection.execute(text(
                 "ALTER TABLE tasks ALTER COLUMN is_urgent SET DEFAULT false"
             ))

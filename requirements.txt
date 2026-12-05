@@ -5,3 +5,4 @@ uvicorn==0.37.0
 SQLAlchemy[asyncio]==2.1.10
 asyncpg==0.32.0
 python-dotenv==1.2.4
+APScheduler==3.10.4

@@ -75,3 +75,10 @@ class PendingDeadline(BaseModel):
     created_at: datetime
     deadline_at: date
     days_until_deadline: int
+
+
+class TimingStatsResponse(BaseModel):
+    completed_on_time: int
+    completed_late: int
+    on_plan_pending: int
+    overtime_pending: int

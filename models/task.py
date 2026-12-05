@@ -27,6 +27,7 @@ class Task(Base):
     title: Mapped[str] = mapped_column(String(256))
     description: Mapped[str | None] = mapped_column(Text)
     is_important: Mapped[bool] = mapped_column(Boolean, server_default=false())
+    stored_urgency: Mapped[bool] = mapped_column("is_urgent", Boolean, server_default=false())
     stored_quadrant: Mapped[str] = mapped_column("quadrant", String(2))
     deadline_at: Mapped[date | None] = mapped_column(Date)
     completed: Mapped[bool] = mapped_column(Boolean, server_default=false())
