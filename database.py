@@ -1,46 +1,74 @@
-from datetime import datetime
-from typing import Any
+import os
+from collections.abc import AsyncIterator
+from functools import lru_cache
+from pathlib import Path
+from uuid import uuid4
 
-# Временное хранилище (позже будет заменено на PostgreSQL)
-tasks_db: list[dict[str, Any]] = [
-    {
-        "id": 1,
-        "title": "Сдать проект по FastAPI",
-        "description": "Завершить разработку API и написать документацию",
-        "is_important": True,
-        "is_urgent": True,
-        "quadrant": "Q1",
-        "completed": False,
-        "created_at": datetime.now()
-    },
-    {
-        "id": 2,
-        "title": "Изучить SQLAlchemy",
-        "description": "Прочитать документацию и попробовать примеры",
-        "is_important": True,
-        "is_urgent": False,
-        "quadrant": "Q2",
-        "completed": False,
-        "created_at": datetime.now()
-    },
-    {
-        "id": 3,
-        "title": "Сходить на лекцию",
-        "description": None,
-        "is_important": False,
-        "is_urgent": True,
-        "quadrant": "Q3",
-        "completed": False,
-        "created_at": datetime.now()
-    },
-    {
-        "id": 4,
-        "title": "Посмотреть сериал",
-        "description": "Новый сезон любимого сериала",
-        "is_important": False,
-        "is_urgent": False,
-        "quadrant": "Q4",
-        "completed": True,
-        "created_at": datetime.now()
-    },
-]
+from dotenv import load_dotenv
+from sqlalchemy.engine import make_url
+from sqlalchemy.ext.asyncio import (
+    AsyncEngine,
+    AsyncSession,
+    async_sessionmaker,
+    create_async_engine,
+)
+from sqlalchemy.pool import NullPool
+
+from models import Base
+
+load_dotenv(Path(__file__).with_name(".env"))
+
+
+@lru_cache
+def get_engine() -> AsyncEngine:
+    dsn = os.getenv("DATABASE_URL")
+    if not dsn:
+        raise RuntimeError("DATABASE_URL не задана. Укажите URI Supabase в .env.")
+
+    url = make_url(dsn).set(drivername="postgresql+asyncpg")
+    transaction_pooler = bool(
+        url.host and url.host.endswith(".pooler.supabase.com") and url.port == 6543
+    )
+    ssl_mode = url.query.get("sslmode")
+    local_database = url.host in {"localhost", "127.0.0.1", "::1"}
+    url = url.difference_update_query(["sslmode", "pgbouncer"])
+    options = {"poolclass": NullPool} if transaction_pooler else {}
+    connect_args = {
+        "ssl": False if local_database and ssl_mode == "disable" else "require",
+        "timeout": 12,
+    }
+    if transaction_pooler:
+        connect_args.update({
+            "statement_cache_size": 0,
+            "prepared_statement_cache_size": 0,
+            "prepared_statement_name_func": lambda: f"__p12_{uuid4().hex}__",
+        })
+    return create_async_engine(
+        url,
+        pool_pre_ping=True,
+        hide_parameters=True,
+        connect_args=connect_args,
+        **options,
+    )
+
+
+@lru_cache
+def session_factory() -> async_sessionmaker[AsyncSession]:
+    return async_sessionmaker(get_engine(), expire_on_commit=False, autoflush=False)
+
+
+async def get_async_session() -> AsyncIterator[AsyncSession]:
+    async with session_factory()() as session:
+        yield session
+
+
+async def close_db() -> None:
+    if get_engine.cache_info().currsize:
+        await get_engine().dispose()
+    session_factory.cache_clear()
+    get_engine.cache_clear()
+
+
+async def init_db() -> None:
+    async with get_engine().begin() as connection:
+        await connection.run_sync(Base.metadata.create_all)

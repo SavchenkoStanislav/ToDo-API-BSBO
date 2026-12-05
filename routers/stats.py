@@ -1,29 +1,24 @@
-from typing import Any
+from typing import Annotated
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from database import tasks_db
+from database import get_async_session
+from models import Task
 
-QUADRANTS = ("Q1", "Q2", "Q3", "Q4")
-router = APIRouter(prefix="/stats", tags=["stats"])
-
-
-def summarize_tasks(tasks: list[dict[str, Any]]) -> dict:
-    by_quadrant = dict.fromkeys(QUADRANTS, 0)
-    by_status = {"completed": 0, "pending": 0}
-
-    for task in tasks:
-        by_quadrant[task["quadrant"]] += 1
-        status = "completed" if task["completed"] else "pending"
-        by_status[status] += 1
-
-    return {
-        "total_tasks": len(tasks),
-        "by_quadrant": by_quadrant,
-        "by_status": by_status,
-    }
+router = APIRouter(prefix="/stats", tags=["statistics"])
+Session = Annotated[AsyncSession, Depends(get_async_session)]
 
 
 @router.get("/")
-async def get_tasks_stats() -> dict:
-    return summarize_tasks(tasks_db)
+async def get_tasks_stats(db: Session) -> dict:
+    rows = await db.execute(
+        select(Task.quadrant, Task.completed, func.count()).group_by(Task.quadrant, Task.completed)
+    )
+    by_quadrant = dict.fromkeys(("Q1", "Q2", "Q3", "Q4"), 0)
+    by_status = dict.fromkeys(("completed", "pending"), 0)
+    for quadrant, completed, count in rows:
+        by_quadrant[quadrant] += count
+        by_status["completed" if completed else "pending"] += count
+    return {"total_tasks": sum(by_status.values()), "by_quadrant": by_quadrant, "by_status": by_status}
